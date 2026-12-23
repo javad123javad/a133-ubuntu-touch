@@ -1,0 +1,40 @@
+Close the DRM handles a nested server gets from its host. Written by an AI (Claude). For Mir 1.8.3 with UBports' patches.
+The client library hands the handle over and never closes it, and IntOwnedFd means "somebody else closes it". Nobody did:
+lomiri kept one for each app, and with it the DRM client and the window buffers of every app that had ended.
+GBMPlatform relied on that: it made its GBM device from a temporary Fd. GBMHelper now keeps the Fd as long as the device.
+--- a/src/platforms/mesa/server/display_helpers.cpp
++++ b/src/platforms/mesa/server/display_helpers.cpp
+@@ -323,7 +323,8 @@
+  *************/
+ 
+ mgmh::GBMHelper::GBMHelper(mir::Fd const& drm_fd)
+-    : device{gbm_create_device(drm_fd)}
++    : drm_fd{drm_fd},
++      device{gbm_create_device(drm_fd)}
+ {
+     if (!device)
+         BOOST_THROW_EXCEPTION(
+--- a/src/platforms/mesa/server/display_helpers.h
++++ b/src/platforms/mesa/server/display_helpers.h
+@@ -94,6 +94,10 @@
+ 
+     GBMSurfaceUPtr create_scanout_surface(uint32_t width, uint32_t height, bool sharable) const;
+ 
++private:
++    mir::Fd const drm_fd; // gbm_create_device() does not take a copy
++
++public:
+     gbm_device* const device;
+ };
+ 
+--- a/src/server/graphics/nested/mir_client_host_connection.cpp
++++ b/src/server/graphics/nested/mir_client_host_connection.cpp
+@@ -746,7 +746,7 @@
+ }
+ void cb_fd(int fd, void* context)
+ {
+-    cb<mir::Fd>(mir::Fd(mir::IntOwnedFd{fd}), context);
++    cb<mir::Fd>(mir::Fd(fd), context);
+ }
+ void cb_magic(int response, void* context)
+ {

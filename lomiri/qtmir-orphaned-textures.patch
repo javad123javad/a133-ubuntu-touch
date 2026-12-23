@@ -1,0 +1,90 @@
+Delete the texture of a closed window. Written by an AI (Claude). For qtmir 0.7.2, UBports' branch ubports/24.04-2.x, commit 59ab0573.
+MirSurface has the last reference to it and is destroyed on the GUI thread, where no GL context is current; ~MirGlBuffer()
+then only logged a warning. Each such texture kept a window buffer (4 MB of CMA memory) until lomiri ended.
+diff --git a/src/modules/QtMir/Application/mirbuffersgtexture.cpp b/src/modules/QtMir/Application/mirbuffersgtexture.cpp
+index 8010c528..514ae2c8 100644
+--- a/src/modules/QtMir/Application/mirbuffersgtexture.cpp
++++ b/src/modules/QtMir/Application/mirbuffersgtexture.cpp
+@@ -24,9 +24,42 @@
+ #include <QDebug>
+ #include <QtGui/QOpenGLFunctions>
+ #include <QMutexLocker>
++#include <QPointer>
++
++#include <vector>
+ 
+ namespace mg = mir::geometry;
+ 
++namespace {
++
++// Textures whose owner was destroyed without a GL context. ~MirSurface() does that on the GUI thread
++// each time a window closes. A texture holds the client's last buffer, so it has to be deleted: the
++// next one to use a buffer with a context of the same share group does it.
++struct OrphanedTexture
++{
++    GLuint id;
++    QPointer<QOpenGLContextGroup> group;
++};
++
++QMutex orphanedTexturesMutex;
++std::vector<OrphanedTexture> orphanedTextures;
++
++void deleteOrphanedTextures(QOpenGLContext *context)
++{
++    QMutexLocker locker(&orphanedTexturesMutex);
++    for (auto it = orphanedTextures.begin(); it != orphanedTextures.end();) {
++        if (it->group == context->shareGroup()) {
++            context->functions()->glDeleteTextures(1, &it->id);
++        } else if (it->group) {
++            ++it;
++            continue;
++        } // else: the context is gone, and the texture with it
++        it = orphanedTextures.erase(it);
++    }
++}
++
++} // namespace
++
+ class MirGlBuffer
+ {
+ public:
+@@ -52,6 +85,8 @@ protected:
+ 
+     std::shared_ptr<miral::GLBuffer> m_mirBuffer;
+     GLuint m_textureId;
++    // Set for a texture made here; null for one that belongs to the Mir buffer
++    QPointer<QOpenGLContextGroup> m_textureGroup;
+ 
+ private:
+     bool m_needsUpdate;
+@@ -115,6 +150,7 @@ public:
+ 
+         if (!m_textureId) {
+             f->glGenTextures(1, &m_textureId);
++            m_textureGroup = cc->shareGroup();
+         }
+     }
+ 
+@@ -156,8 +192,9 @@ MirGlBuffer::~MirGlBuffer()
+     QMutexLocker locker(&m_mutex);
+ 
+     auto cc = QOpenGLContext::currentContext();
+-    if (!cc) {
+-        qWarning() << "WARNING: MirGlBuffer::~MirGlBuffer: no context. This should not happen!";
++    if (!cc && m_textureId && m_textureGroup) {
++        QMutexLocker orphansLocker(&orphanedTexturesMutex);
++        orphanedTextures.push_back({m_textureId, m_textureGroup});
+     }
+     if (m_textureId && cc) {
+         auto f = cc->functions();
+@@ -230,6 +267,10 @@ bool MirGlBuffer::hasAlphaChannel() const
+ void MirGlBuffer::bind() {
+     QMutexLocker locker(&m_mutex);
+ 
++    if (auto cc = QOpenGLContext::currentContext()) {
++        deleteOrphanedTextures(cc);
++    }
++
+     Q_ASSERT(hasBuffer());
+ 
+     bindTexture();

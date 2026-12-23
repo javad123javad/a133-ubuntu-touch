@@ -1,0 +1,4 @@
+Mir 1.8.3:   https://gitlab.com/ubports/development/core/packaging/mir1 branch ubports/24.04-2.x commit 5e637dbb,
+             source https://github.com/canonical/mir/archive/refs/tags/v1.8.3.tar.gz
+qtmir 0.7.2: https://gitlab.com/ubports/development/core/qtmir branch ubports/24.04-2.x commit 59ab0573
+Built in gpu_ddk/lomiri_build (qtmir/ is the clone with the patch; ubports.gpg is /etc/apt/trusted.gpg.d/ubports.gpg of the tablet).
