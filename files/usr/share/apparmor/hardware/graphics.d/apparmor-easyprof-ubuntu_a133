@@ -1,0 +1,9 @@
+  # Allwinner A133, PowerVR GE8300: our Mesa in /opt/mesa26 and the Vulkan driver below it
+  /opt/mesa26/ r,
+  /opt/mesa26/*.so* mr,
+  /usr/share/vulkan/icd.d/{,*.json} r,
+  /dev/dri/ r,
+  /dev/dri/renderD128 rw,
+  /dev/pvr_sync rw,
+  /sys/devices/platform/display-engine/uevent r,
+  /etc/vulkan/{icd,implicit_layer,explicit_layer}.d/{,*.json} r,
