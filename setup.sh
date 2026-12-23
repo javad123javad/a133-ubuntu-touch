@@ -9,3 +9,5 @@ install -d -m700 -o 32011 -g 32011 $R/home/phablet/.ssh; install -m600 -o 32011 
 rm -f /etc/systemd/system/ubports-pdk-mount.service; systemctl -q mask sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target systemd-networkd-wait-online.service ubports-pdk-mount adbd grub-common grub-initrd-fallback isc-dhcp-server isc-dhcp-server6 waydroid-container
 systemctl -q disable keyd.service; dconf update; systemctl get-default'
 rm -f $R/etc/dconf/db/local.d/00-ubports-pdk-no-screensaver; /ut/ut.sh run dconf update; du -sm $R/usr/lib/modules/$K | cut -f1
+# Debian's tool (a133-debian): full-size wallpapers block Lomiri for seconds at every start and turn
+[ ! -x /usr/local/sbin/shrink-wallpapers ] || /usr/local/sbin/shrink-wallpapers --root $R
