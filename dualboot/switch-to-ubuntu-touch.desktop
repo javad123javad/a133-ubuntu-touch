@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Restart into Ubuntu Touch
+Exec=/usr/local/bin/switch-system-ui ubuntu-touch
+Icon=/usr/local/share/switch-system/ubuntu-touch.svg
+Terminal=false
+Categories=System;
+X-Lomiri-Touch=true
+X-Lomiri-Single-Instance=true

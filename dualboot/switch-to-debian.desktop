@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Restart into Debian
+Exec=/usr/local/bin/switch-system-ui debian
+Icon=/usr/local/share/switch-system/debian.svg
+Terminal=false
+Categories=System;
+X-Lomiri-Touch=true
+X-Lomiri-Single-Instance=true

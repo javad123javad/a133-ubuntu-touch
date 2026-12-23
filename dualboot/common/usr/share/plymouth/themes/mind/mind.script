@@ -1,0 +1,19 @@
+# Mind boot animation: the three pieces of the mark rise one after another, again and again
+cx = Window.GetWidth() / 2; cy = Window.GetHeight() / 2;
+Window.SetBackgroundTopColor(0, 0, 0); Window.SetBackgroundBottomColor(0, 0, 0);
+p[0].s = Sprite(Image("part0.png")); p[0].x = cx + (-129); p[0].y = cy + (-325);
+p[1].s = Sprite(Image("part1.png")); p[1].x = cx + (-90); p[1].y = cy + (-248);
+p[2].s = Sprite(Image("part2.png")); p[2].x = cx + (-54); p[2].y = cy + (-248);
+name = Sprite(Image("name.png")); name.SetPosition(cx + (-53), cy + (-110), 1);
+tagline = Sprite(Image("tagline.png")); tagline.SetPosition(cx + (-128), cy + (-110), 1);
+time = 0;
+fun refresh() {
+  time++;                                   # 50 steps a second
+  for (i = 0; i < 3; i++) {
+    f = time % 130 - 30 - i * 12;           # hold, then piece after piece
+    if (f < 0) { o = 1; d = 0; if (f > -12) o = -f / 12; }
+    else { v = f / 22; if (v > 1) v = 1; o = v; d = (1 - v) * (1 - v) * 60; }
+    p[i].s.SetPosition(p[i].x + d * (-1), p[i].y + d * (0), 1); p[i].s.SetOpacity(o);
+  }
+}
+Plymouth.SetRefreshFunction(refresh);

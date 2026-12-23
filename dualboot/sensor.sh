@@ -1,0 +1,1 @@
+for n in 1 2 3; do for d in /sys/bus/iio/devices/iio:device*; do [ -e $d/in_accel_x_raw ] && echo "$(hostname) $(cat $d/name) x $(cat $d/in_accel_x_raw) y $(cat $d/in_accel_y_raw) z $(cat $d/in_accel_z_raw)"; done; sleep 1; done

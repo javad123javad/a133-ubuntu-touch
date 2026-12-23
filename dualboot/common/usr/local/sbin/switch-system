@@ -1,0 +1,11 @@
+#!/bin/sh
+# switch-system debian|ubuntu-touch [--no-restart]: choose the system that U-Boot starts from now on, then restart into it
+set -e
+case $1 in debian|ubuntu-touch) ;; *) echo "usage: switch-system debian|ubuntu-touch [--no-restart]" >&2; exit 2;; esac
+# the boot partition is number 1 of the disk this system was started from
+id=$(sed -n 's/.*root=PARTUUID=\([0-9a-f]*\)-.*/\1/p' /proc/cmdline); dev=$(readlink -f "/dev/disk/by-partuuid/$id-01"); [ -b "$dev" ]
+m=$(mktemp -d /run/switch-system.XXXXXX); mount "$dev" "$m"; trap 'umount "$m"; rmdir "$m"' EXIT
+c=$m/extlinux/extlinux.conf; grep -qx "label $1" "$c"
+sed "s/^default .*/default $1/" "$c" > "$c.new"; grep -qx "default $1" "$c.new"; sync -f "$c.new"; mv "$c.new" "$c"; sync -f "$c"
+umount "$m"; rmdir "$m"; trap - EXIT; echo "next start: $1"
+[ "$2" = --no-restart ] || systemctl reboot

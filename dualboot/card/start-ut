@@ -1,0 +1,6 @@
+#!/bin/sh
+# Card only: first program of the kernel (init=). Ubuntu Touch lives in a file there; mount it and hand over.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+mountpoint -q /dev || mount -t devtmpfs dev /dev; mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t tmpfs run /run
+mount -o loop,noatime /ut/root.ext4 /ut/root && for d in dev proc sys run; do mount --move /$d /ut/root/$d; done && exec switch_root /ut/root /usr/lib/systemd/systemd
+echo "Ubuntu Touch did not start" > /dev/kmsg; exec sh </dev/console >/dev/console 2>&1

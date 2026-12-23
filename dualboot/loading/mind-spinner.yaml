@@ -1,0 +1,10 @@
+mind-spinner:
+  Names:
+    - mind-spinner
+  PrettyName: Loading page of the Memopad T4
+  DeviceType: tablet
+  # this program knows only the lower-case names
+  GridUnit: 24
+  SupportedOrientations:
+    - landscape
+  PrimaryOrientation: landscape

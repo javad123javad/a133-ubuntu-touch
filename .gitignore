@@ -1,8 +1,15 @@
 image/
 look/
 mesa26/
-bin/
+/bin/
 overlay/
 *.log
 __pycache__/
 files/usr/sbin/xr829_bt_up
+bootlogo/Image-*
+bootlogo/config.before
+bootlogo/kernel_logo_*.ppm
+bootlogo/sheet_*.png
+bootlogo/preview.png
+bootlogo/theme-up/
+bootlogo/theme-ccw/

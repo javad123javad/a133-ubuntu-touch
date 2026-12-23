@@ -1,0 +1,5 @@
+#!/bin/sh
+# Ask, then restart into the other system.  switch-system-ui debian|ubuntu-touch
+case $1 in debian) n="Debian";; ubuntu-touch) n="Ubuntu Touch";; *) exit 2;; esac
+out=$(QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_TO_CONSOLE=1 SWITCH_NAME="$n" qmlscene "/usr/local/share/switch-system/$1.qml" 2>&1)
+case $out in *SWITCH-CONFIRMED*) exec sudo -n /usr/local/sbin/switch-system "$1";; esac
