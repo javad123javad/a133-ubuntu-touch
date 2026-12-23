@@ -7,6 +7,6 @@ import sys
 from PIL import Image
 d=open(sys.argv[1],'rb').read(); n=800*1280*4
 if len(d)<n: sys.exit('no picture (%d bytes)'%len(d))
-im=Image.frombytes('RGBA',(800,1280),d[-n:]).convert('RGB'); im.save(sys.argv[2]); print('picture range',im.getextrema())
+r,g,b,_=Image.frombytes('RGBA',(800,1280),d[-n:]).split(); im=Image.merge('RGB',(b,g,r)); im.save(sys.argv[2]); print('picture range',im.getextrema())
 EOP
 rm -f "$R"
