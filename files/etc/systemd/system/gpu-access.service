@@ -1,0 +1,11 @@
+[Unit]
+Description=Apply this system's access rules to GPU and display (after a soft reboot the devices keep Debian's)
+After=systemd-udev-trigger.service
+Before=lightdm.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/udevadm trigger -s drm -s misc
+ExecStart=/usr/bin/udevadm settle -t 20
+[Install]
+WantedBy=multi-user.target

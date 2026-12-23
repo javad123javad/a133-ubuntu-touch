@@ -1,0 +1,7 @@
+[Unit]
+Description=Restart the tablet after 20 minutes of testing, unless /run/keep exists
+DefaultDependencies=no
+[Service]
+ExecStart=/bin/sh -c 'sleep 1200; [ -e /run/keep ] || systemctl reboot --force'
+[Install]
+WantedBy=sysinit.target

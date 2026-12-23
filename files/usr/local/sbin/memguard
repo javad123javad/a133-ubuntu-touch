@@ -1,0 +1,34 @@
+#!/usr/bin/python3 -I
+import os,re,time,subprocess,ctypes
+ctypes.CDLL(None).mlockall(3)
+L=open('/var/log/memguard.log','a',buffering=1); L.write('--- start\n'); n=0
+def rd(p):
+    try: return open(p).read()
+    except OSError: return ''
+while True:
+    m={k:int(v)//1024 for k,v in re.findall(r'^(\S+):\s+(\d+)',rd('/proc/meminfo'),re.M)}
+    b=rd('/sys/kernel/debug/dma_buf/bufinfo').strip().split('\n')[-1]
+    d=[]
+    for p in os.listdir('/proc'):
+        if p.isdigit():
+            s=rd(f'/proc/{p}/status'); r=re.search(r'RssAnon:\s+(\d+)',s)
+            if r: d.append((int(r[1])//1024,s[6:s.index('\n')],p))
+    d.sort(reverse=True)
+    known=m['MemFree']+m['Buffers']+m['Cached']+m['AnonPages']+m['Slab']+m['KernelStack']+m['PageTables']
+    L.write(f"{time.strftime('%T')} avail {m['MemAvailable']} free {m['MemFree']} anon {m['AnonPages']} cached {m['Cached']} shmem {m['Shmem']} slab {m['Slab']} cmafree {m['CmaFree']} vmalloc {m['VmallocUsed']} other {m['MemTotal']-known} | {b} | "+' '.join(f'{c}={r}' for r,c,p in d[:4])+'\n')
+    if m['MemAvailable']<200:
+        L.write('LOW: details, then stopping the display\n')
+        for p in ('/sys/kernel/debug/dma_buf/bufinfo','/sys/kernel/debug/dri/0/clients','/proc/slabinfo'): L.write(f'== {p}\n'+rd(p)[:6000])
+        for base in ('/sys/kernel/debug/pvr','/proc/pvr'):
+            for r,_,fs in os.walk(base):
+                for f in fs:
+                    if 'stat' in f or 'mem' in f: L.write(f'== {r}/{f}\n'+rd(f'{r}/{f}')[:5000]+'\n')
+        for r,c,p in d[:8]:
+            fd=f'/proc/{p}/fd'; k={}
+            try:
+                for f in os.listdir(fd):
+                    t=re.sub(r'\d+','',os.readlink(f'{fd}/{f}')); k[t]=k.get(t,0)+1
+            except OSError: pass
+            L.write(f'fds {c} {p}: {sorted(k.items(),key=lambda x:-x[1])[:6]}\n')
+        os.fsync(L.fileno()); subprocess.run(['systemctl','stop','--no-block','lightdm']); time.sleep(30)
+    time.sleep(2)

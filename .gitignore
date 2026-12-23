@@ -1,0 +1,8 @@
+image/
+look/
+mesa26/
+bin/
+overlay/
+*.log
+__pycache__/
+files/usr/sbin/xr829_bt_up

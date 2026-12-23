@@ -1,0 +1,8 @@
+[Unit]
+Description=Test helper: record memory use, stop the display before memory runs out
+[Service]
+ExecStart=/usr/local/sbin/memguard
+OOMScoreAdjust=-1000
+Nice=-10
+[Install]
+WantedBy=sysinit.target
