@@ -1,0 +1,42 @@
+#!/bin/bash
+# Puts the tablet to sleep when the screen has been off for a while. repowerd only allows sleep; on phones the
+# Android kernel starts it, here nobody does. The power button, the clock's alarm and nothing else wake the tablet;
+# when it wakes and the screen stays off, it goes back to sleep.
+# Stays awake while: a PC is connected (USB network), somebody is logged in over SSH, sound is playing,
+# an app asked repowerd for it, or a program blocks sleep (systemd-inhibit).
+WAIT=${WAIT:-10} IGNORE_PC=${IGNORE_PC:-0}
+BAT=/sys/class/power_supply/axp20x-battery
+
+screen_off() { [ "$(cat /sys/class/backlight/*/bl_power)" != 0 ]; }
+bat() { echo "$(cat $BAT/capacity) % $(($(cat $BAT/voltage_now) / 1000)) mV $(cat $BAT/status)"; }
+busy() {	# prints the reason
+	if [ "$IGNORE_PC" = 0 ]; then
+		[ "$(cat /sys/class/net/usb0/carrier 2>/dev/null)" = 1 ] && { echo "PC connected"; return 0; }
+		[ -n "$(ss -Htn state established '( sport = :22 )')" ] && { echo "SSH login"; return 0; }
+	fi
+	grep -qs RUNNING /proc/asound/card*/pcm*/sub*/status && { echo "sound"; return 0; }
+	# lines between the first and the second heading are the apps' requests
+	repowerd-cli listsysrequests 2>/dev/null | awk '/^Listing/{n++; next} n==1 && NF{f=1} END{exit !f}' && { echo "request of an app"; return 0; }
+	case ":$(busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager BlockInhibited |
+		cut -d'"' -f2):" in *:sleep:*) echo "sleep blocked by a program"; return 0;; esac
+	return 1
+}
+
+n=0 last=
+while sleep 2; do
+	screen_off || { n=0 last=; continue; }
+	n=$((n + 2)); [ $n -ge "$WAIT" ] || continue
+	if r=$(busy); then
+		[ "$r" = "$last" ] || echo "staying awake: $r"
+		last=$r n=0; continue
+	fi
+	screen_off || continue
+	b=$(bat) t=$(date +%s) s=$(cat /sys/power/suspend_stats/success)
+	systemctl start suspend.target || { echo "sleep was refused"; n=-60; continue; }
+	if [ "$(cat /sys/power/suspend_stats/success)" -gt "$s" ]; then
+		echo "slept $(($(date +%s) - t)) s; battery: $b -> $(bat)"; n=0
+	else
+		echo "sleep failed: $(cat /sys/power/suspend_stats/last_failed_dev), trying again in a minute"; n=-60
+	fi
+	last=
+done

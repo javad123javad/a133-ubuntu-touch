@@ -1,0 +1,10 @@
+[Unit]
+Description=Sleep when the screen is off
+After=repowerd.service
+
+[Service]
+ExecStart=/usr/local/sbin/auto-sleep
+Restart=on-failure
+
+[Install]
+WantedBy=graphical.target

@@ -15,3 +15,9 @@ screen off, pairing.
 
 Not included, and needed: the tablet's firmware, the GPU driver files and the Bluetooth loader `files/usr/sbin/xr829_bt_up`.
 SSH access and passwordless sudo are meant for development: change them for everyday use.
+
+## Sleep
+
+`auto-sleep.service` puts the tablet to sleep 10 s after the screen went off. It stays awake while a PC is connected over USB,
+somebody is logged in over SSH, sound is playing, or an app or program asks for it. The power button and alarms wake it.
+`journalctl -u auto-sleep` shows how long it slept and what that cost the battery.
