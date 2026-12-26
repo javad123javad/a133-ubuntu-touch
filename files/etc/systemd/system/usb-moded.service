@@ -1,0 +1,13 @@
+[Unit]
+Description=USB mode: files, serial port or charging only, always with SSH
+After=usb-gadget.service dbus.service
+Requires=usb-gadget.service
+
+[Service]
+ExecStart=/usr/local/sbin/usb-moded
+ExecStopPost=/usr/local/sbin/usb-moded --reset
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

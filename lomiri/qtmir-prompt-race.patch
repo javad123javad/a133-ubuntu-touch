@@ -1,0 +1,19 @@
+Show the questions for permissions reliably. Written by an AI (Claude). For qtmir 0.7.2, UBports' branch ubports/24.04-2.x, commit 59ab0573.
+Mir 1.8 (PromptSessionManagerImpl::start_prompt_session_for) calls the listener before it adds the application, so qtmir sometimes
+did not find the app a question belongs to and never showed it: 2 of 5 times on the A133 tablet.
+diff --git a/src/modules/QtMir/Application/taskcontroller.cpp b/src/modules/QtMir/Application/taskcontroller.cpp
+index 01e85657..4840e609 100644
+--- a/src/modules/QtMir/Application/taskcontroller.cpp
++++ b/src/modules/QtMir/Application/taskcontroller.cpp
+@@ -123,6 +123,11 @@ void TaskController::onPromptProviderAdded(const qtmir::PromptSession &promptSes
+ {
+     DEBUG_MSG << " - promptSession=" << promptSession.get() << " promptProvider=" << promptProvider.get();
+ 
++    // Mir calls PromptSessionListener::starting() before it adds the application to the prompt session, so
++    // onPromptSessionStarting() may have come too early to find it. Now it is there.
++    if (!m_mirPromptToSessionHash.contains(promptSession.get()))
++        onPromptSessionStarting(promptSession);
++
+     SessionInterface* qmlAppSession = m_mirPromptToSessionHash.value(promptSession.get(), nullptr);
+     if (!qmlAppSession) {
+         DEBUG_MSG << " - could not find session item for app session";

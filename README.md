@@ -5,8 +5,10 @@ Written with the help of an AI (Claude).
 
 - `setup.sh` + `files/`: our settings; `start.sh`: switch from Debian to Ubuntu Touch; `try.sh`, `shot.sh`: tests
 - `mesa/`: Mesa 26.3.3 for Mir 1.8. `mir-egl.patch` is UBports' (see `mesa/SOURCE`); `port_mir.py` moves it to 26.3,
-  `add_pbuffer.py` adds offscreen surfaces, `zink_ro_fd.py` fixes a buffer leak
-- `lomiri/`: two fixes for window buffers that stayed after an app was closed. `mir-nested-auth-fd.patch` (Mir 1.8.3; `patch_mir.py`
+  `add_pbuffer.py` adds offscreen surfaces, `zink_ro_fd.py` fixes a buffer leak,
+  `small_windows.py` makes windows below 800x600 possible (questions for permissions never appeared)
+- `lomiri/`: two fixes for window buffers that stayed after an app was closed. `qtmir-prompt-race.patch` shows questions
+  for permissions reliably. `mir-nested-auth-fd.patch` (Mir 1.8.3; `patch_mir.py`
   makes the same change in the two built files), `qtmir-orphaned-textures.patch` (qtmir 0.7.2; built with `make_root.sh` and
   `build_qtmir.sh` in `gpu_ddk/lomiri_build`), `swap.sh` installs on the tablet and goes back if Lomiri does not start
 
@@ -20,4 +22,30 @@ SSH access and passwordless sudo are meant for development: change them for ever
 
 `auto-sleep.service` puts the tablet to sleep 10 s after the screen went off. It stays awake while a PC is connected over USB,
 somebody is logged in over SSH, sound is playing, or an app or program asks for it. The power button and alarms wake it.
-`journalctl -u auto-sleep` shows how long it slept and what that cost the battery.
+`journalctl -u auto-sleep` shows how long it slept, what woke it and what that cost the battery.
+
+## USB: files, serial port, charging
+
+`usb-moded` (own program, speaks usb-moded's D-Bus language) switches the port; choose in Settings > USB. SSH works in every mode.
+- File transfer (normal mode): MTP by `umtp-responder` (Ubuntu package; its own service is masked) as `tablet-mtp.service`. Shows
+  Documents, Downloads, Music, Pictures, Videos, Ketab's Books if there, and the SD card; nothing else of the home folder. Files
+  appear when the tablet is unlocked and stay until the cable is pulled. Needs the kernel fix "do not throw away received packets".
+- `umtprd` 1.3.10 crashes on its mount command while the PC has no MTP session open (after an eject, or right after a start), and a
+  command left in its message queue crashes the next start too. So `usb-moded` starts it with the files already shown if the tablet
+  is unlocked, empties the queue before each start, and starts it again if an unlock hits the crash (USB is gone for 2 s then).
+- `no_inotify` is set: `umtprd` holds its lock while it reports a change on the tablet, until the PC reads the report. Calibre never
+  does, so everything stopped. Cost: the PC shows changes made on the tablet only after connecting again.
+- `NOT_SHARED` in `usb-moded` lists cards that are not shown; now the fake SD card 5DC4-4000.
+- Serial port: as before. Charging only: just the network for SSH.
+- Settings page: name of the third choice changed with `dpkg-divert`.
+
+Start an own Qt program over SSH (Qt Creator: run environment and arguments): `XDG_RUNTIME_DIR=/run/user/32011`,
+`DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/32011/bus`, `MIR_SOCKET=/run/user/32011/mir_socket`, `QT_QPA_PLATFORM=ubuntumirclient`,
+argument `--desktop_file_hint=/home/phablet/.local/share/applications/NAME.desktop` (the file has to exist).
+
+## Sign when the charger is plugged in
+
+`charge-sign.service`: the screen comes on and a soft sound plays (not in silent mode) when a plug goes in. repowerd has this too, but
+only when the battery changes from "discharging" to "charging", which can come late or not at all.
+
+Languages: `/etc/locale.gen` holds only fa_IR, en_US, nl_BE, fr_BE, de_BE (the full list: `/etc/locale.gen.before`).

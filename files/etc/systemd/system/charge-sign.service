@@ -1,0 +1,11 @@
+[Unit]
+Description=Screen and sound when the charger is plugged in
+After=repowerd.service accounts-daemon.service
+
+[Service]
+ExecStart=/usr/local/sbin/charge-sign
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=graphical.target

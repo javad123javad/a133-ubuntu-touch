@@ -1,0 +1,293 @@
+#!/usr/bin/python3 -I
+# What the USB-C port offers to a computer. Speaks the D-Bus language of usb-moded, so that the USB page in Ubuntu Touch's
+# settings works. Modes: mtp (files), rndis (serial port), charging_only (neither). The network for SSH is there in every mode.
+# "usb-moded --reset" goes back to network and serial, as usb-gadget sets it up at boot.
+import glob, os, pwd, subprocess, sys, time
+
+USER = pwd.getpwnam('phablet')
+G = '/sys/kernel/config/usb_gadget/tablet'
+FFS = '/dev/ffs-mtp'
+FILES = '/var/lib/tablet-files'     # tablet-mtp.service puts the user's folders in it
+FOLDERS = ('Documents', 'Downloads', 'Music', 'Pictures', 'Videos')
+BOOKS = USER.pw_dir + '/.local/share/ketab.javad/Books'    # of the reader app Ketab, if there
+NOT_SHARED = ('5DC4-4000',)       # volumes: this SD card is a fake one and loses data
+CONF = '/etc/umtprd/umtprd.conf'
+SAVED = '/var/lib/usb-moded/mode'
+NAME = 'com.meego.usb_moded'
+MODES = ('charging_only', 'mtp', 'rndis')
+# The USB controller has 5 endpoints in each direction: files + network + serial would need 6 to the computer
+FUNCTIONS = {'charging_only': ['ncm.usb0'], 'mtp': ['ffs.mtp', 'ncm.usb0'], 'rndis': ['ncm.usb0', 'acm.usb0']}
+
+
+def log(*text):
+    print(*text, flush=True)
+
+
+def read(path, default=''):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def write(path, text):
+    with open(path, 'w') as f:
+        f.write(text)
+
+
+def run(*command):
+    return subprocess.run(command, timeout=20).returncode == 0
+
+
+def udc():
+    return os.listdir('/sys/class/udc')[0]
+
+
+def is_host():      # a hub, keyboard... is connected: leave the port alone
+    return any(read(p).startswith('a_') for p in glob.glob('/sys/bus/platform/devices/musb-hdrc*/mode'))
+
+
+def cable():
+    return read('/sys/class/power_supply/axp20x-usb/online', '1') == '1'
+
+
+def cards():
+    found = []
+    for line in read('/proc/self/mounts').splitlines():
+        path = line.split()[1]
+        if os.path.basename(path) in NOT_SHARED:
+            continue
+        if path.startswith('/media/phablet/') and '\\' not in path and '"' not in path and line.startswith('/dev/'):
+            found.append(path)
+    return sorted(found)
+
+
+def take_down():
+    if read(G + '/UDC'):
+        write(G + '/UDC', '\n')
+    for f in os.listdir(G + '/configs/c.1'):
+        if os.path.islink(f'{G}/configs/c.1/{f}'):
+            os.unlink(f'{G}/configs/c.1/{f}')
+    run('systemctl', 'stop', 'tablet-mtp.service')
+    if os.path.ismount(FFS):
+        run('umount', FFS)
+    if os.path.isdir(G + '/functions/ffs.mtp'):
+        os.rmdir(G + '/functions/ffs.mtp')
+
+
+def drop_commands():
+    # Commands to umtprd wait in a message queue that outlives it; an old one would crash the next umtprd. Key as in its ftok()
+    st = os.stat('/usr/bin/umtprd')
+    key = 44 << 24 | (st.st_dev & 0xff) << 16 | st.st_ino & 0xffff
+    subprocess.run(['ipcrm', '-Q', hex(key)], stderr=subprocess.DEVNULL, timeout=20)      # fails if there is none
+
+
+def start_mtp(storages, show):
+    os.makedirs(FFS, exist_ok=True)
+    os.makedirs(FILES, exist_ok=True)
+    os.chown(FILES, USER.pw_uid, USER.pw_gid)       # Calibre writes its lists of books at the top
+    for f in FOLDERS:
+        os.makedirs(f'{FILES}/{f}', exist_ok=True)
+    if os.path.isdir(BOOKS):
+        os.makedirs(FILES + '/Books', exist_ok=True)
+    elif os.path.isdir(FILES + '/Books') and not os.listdir(FILES + '/Books'):
+        os.rmdir(FILES + '/Books')
+    # no_inotify: umtprd holds its lock while it reports a change, until the computer reads that. Calibre never does
+    lines = ['# Written by usb-moded', 'loop_on_disconnect 1', 'umask 022', 'show_hidden_files 0', 'no_inotify 0x1']
+    lines += [f'storage "{path}" "{name}" "{"rw" if show else "rw,notmounted"}"' for name, path in storages]
+    lines += ['manufacturer "Linux"', 'product "A133 tablet"', f'serial "{read(G + "/strings/0x409/serialnumber")}"',
+              'firmware_version "1"', 'interface "MTP"', 'usb_vendor_id 0x1D6B', 'usb_product_id 0x0104', 'usb_class 0x6',
+              'usb_subclass 0x1', 'usb_protocol 0x1', 'usb_dev_version 0x3008', 'usb_functionfs_mode 0x1',
+              f'usb_dev_path "{FFS}/ep0"', f'usb_epin_path "{FFS}/ep1"', f'usb_epout_path "{FFS}/ep2"',
+              f'usb_epint_path "{FFS}/ep3"', 'usb_max_packet_size 0x200']
+    text = '\n'.join(lines) + '\n'
+    if read(CONF) != text.strip():
+        write(CONF, text)
+    os.mkdir(G + '/functions/ffs.mtp')
+    if not run('mount', '-t', 'functionfs', '-o', f'uid={USER.pw_uid},gid={USER.pw_gid},no_disconnect=1', 'mtp', FFS):
+        raise OSError('functionfs')
+    drop_commands()
+    if not run('systemctl', 'start', 'tablet-mtp.service'):
+        raise OSError('tablet-mtp.service')
+    for _ in range(50):
+        if os.path.exists(FFS + '/ep3'):
+            return
+        time.sleep(0.1)
+    raise OSError('umtprd did not set up the port')
+
+
+def put_up(mode, storages=(), show=False):
+    take_down()
+    if mode == 'mtp':
+        start_mtp(storages, show)
+    for f in FUNCTIONS[mode]:
+        os.symlink(f'{G}/functions/{f}', f'{G}/configs/c.1/{f}')
+    write(G + '/UDC', udc())
+
+
+if sys.argv[1:] == ['--reset']:
+    put_up('rndis')
+    sys.exit()
+
+from gi.repository import Gio, GLib
+
+XML = '<node><interface name="%s">' % NAME + ''.join(
+    f'<method name="{m}"><arg type="s" direction="out"/></method>'
+    for m in ('mode_request', 'get_target_state', 'get_config', 'get_modes', 'get_available_modes', 'get_available_modes_for_user')
+) + ''.join(f'<method name="{m}"><arg type="s" direction="in"/><arg type="s" direction="out"/></method>'
+            for m in ('set_mode', 'set_config')
+) + ''.join(f'<signal name="{s}"><arg type="s"/></signal>' for s in ('sig_usb_current_state_ind', 'sig_usb_target_state_ind')
+) + '</interface></node>'
+
+
+class Moded:
+    def __init__(self):
+        saved = read(SAVED)
+        self.saved = saved if saved in MODES else 'mtp'
+        self.wanted, self.mode = self.saved, 'rndis'
+        self.pending = 0
+        self.storages, self.books, self.shown = [], False, False
+        self.unlocked, self.session = False, None
+        self.failures = 0
+        self.bus = None
+        Gio.bus_own_name(Gio.BusType.SYSTEM, NAME, Gio.BusNameOwnerFlags.NONE, self.on_bus, None, lambda *a: sys.exit('no bus name'))
+        GLib.timeout_add_seconds(3, self.tick)
+        self.apply_soon()
+
+    def on_bus(self, bus, _):
+        self.bus = bus
+        bus.register_object('/com/meego/usb_moded', Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], self.on_call, None, None)
+
+    def on_call(self, bus, sender, path, interface, method, args, call):
+        answer = {'mode_request': self.mode, 'get_modes': ', '.join(MODES), 'get_available_modes': ', '.join(MODES),
+                  'get_available_modes_for_user': ', '.join(MODES)}.get(method, self.wanted)
+        if method in ('set_mode', 'set_config'):
+            answer = args.unpack()[0]
+            if answer not in MODES:
+                call.return_dbus_error(NAME + '.Error', 'unknown mode')
+                return
+            self.wanted, self.failures = answer, 0
+            if answer != self.saved:
+                self.saved = answer
+                os.makedirs(os.path.dirname(SAVED), exist_ok=True)
+                write(SAVED, answer + '\n')
+            self.apply_soon()
+        call.return_value(GLib.Variant('(s)', (answer,)))
+
+    def signal(self, name, mode):
+        if self.bus:
+            self.bus.emit_signal(None, '/com/meego/usb_moded', NAME, name, GLib.Variant('(s)', (mode,)))
+
+    def apply_soon(self):       # the answer to the caller goes out first
+        if not self.pending:
+            self.pending = GLib.timeout_add(300, self.apply)
+
+    def apply(self):
+        self.pending = 0
+        storages = [('Tablet', FILES)] + [('SD-card' + (f'-{i + 1}' if i else ''), p) for i, p in enumerate(cards())]
+        books = os.path.isdir(BOOKS)
+        if is_host() or (self.wanted == self.mode and (self.mode != 'mtp' or (storages, books) == (self.storages, self.books))):
+            return False
+        self.shown = False
+        show = self.wanted == 'mtp' and self.unlocked and cable()
+        try:
+            put_up(self.wanted, storages, show)
+            self.shown = show
+            self.mode, self.storages, self.books = self.wanted, storages, books
+        except Exception as e:
+            log('mode', self.wanted, 'failed:', e)
+            put_up('rndis')
+            self.mode = 'rndis'
+            self.failed()
+        log('mode', self.mode, *((storages, 'files', 'shown' if self.shown else 'hidden') if self.mode == 'mtp' else ()))
+        self.signal('sig_usb_target_state_ind', self.wanted)
+        self.signal('sig_usb_current_state_ind', self.mode)
+        self.update_files()
+        return False
+
+    def failed(self):
+        self.failures += 1
+        if self.failures > 5:
+            self.wanted = 'rndis'
+
+    # Files show up when the tablet is unlocked, and stay until the cable is pulled
+    def update_files(self):
+        show = (self.shown or self.unlocked) and cable()
+        if self.mode != 'mtp' or show == self.shown:
+            return
+        if not show:        # nobody is connected: start again with hidden files
+            log('files hidden')
+            run('systemctl', 'stop', 'tablet-mtp.service')
+            self.mode, self.shown, self.failures = '', False, 0
+            self.apply_soon()
+            return
+        # On this command umtprd crashes while the computer has no MTP session open, and hangs if the program there does not
+        # read events. Then start it again, with the files shown
+        for name, _ in self.storages:
+            run('runuser', '-u', 'phablet', '--', 'umtprd', f'-cmd:mount:{name}')
+            if not self.took_command():
+                log('umtprd crashed or hangs, starting again')
+                self.mode = ''
+                self.apply_soon()
+                return
+        self.shown = True
+        log('files shown')
+
+    def took_command(self):     # its command thread waits for the next one
+        for _ in range(10):
+            time.sleep(0.2)
+            pid = subprocess.run(['systemctl', 'show', '--value', '-p', 'MainPID', 'tablet-mtp.service'], capture_output=True,
+                                 text=True, timeout=20).stdout.strip()
+            if pid in ('', '0'):
+                return False
+            if any('msgrcv' in read(p) for p in glob.glob(f'/proc/{pid}/task/*/wchan')):
+                return True
+        return False
+
+    def running(self):
+        return run('systemctl', 'is-active', '--quiet', 'tablet-mtp.service')
+
+    def watch_lock(self):
+        if self.session and not self.session.is_closed():
+            return
+        self.unlocked, self.session = False, None
+        address = f'unix:path=/run/user/{USER.pw_uid}/bus'
+        os.seteuid(USER.pw_uid)     # the user's bus only talks to the user
+        try:
+            self.session = Gio.DBusConnection.new_for_address_sync(address, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
+                | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
+            self.session.set_exit_on_close(False)
+            self.session.signal_subscribe('com.lomiri.LomiriGreeter', 'org.freedesktop.DBus.Properties', 'PropertiesChanged',
+                '/com/lomiri/LomiriGreeter', None, Gio.DBusSignalFlags.NONE, lambda *a: self.ask_lock())
+        except GLib.Error:
+            self.session = None
+        finally:
+            os.seteuid(0)
+        if self.session:
+            self.ask_lock()
+
+    def ask_lock(self):
+        try:
+            active = self.session.call_sync('com.lomiri.LomiriGreeter', '/com/lomiri/LomiriGreeter', 'org.freedesktop.DBus.Properties',
+                'Get', GLib.Variant('(ss)', ('com.lomiri.LomiriGreeter', 'IsActive')), None, Gio.DBusCallFlags.NO_AUTO_START, 1000, None)
+            self.unlocked = active.unpack()[0] is False
+        except GLib.Error:
+            self.unlocked = False
+        self.update_files()
+
+    def tick(self):
+        self.watch_lock()
+        if self.session:        # not only on the signal: files must not show up on a locked tablet
+            self.ask_lock()
+        if self.mode == 'mtp' and not self.running():
+            self.mode = ''
+            self.failed()
+            log('file transfer stopped', self.failures)
+        self.update_files()
+        self.apply()
+        return True
+
+
+Moded()
+GLib.MainLoop().run()

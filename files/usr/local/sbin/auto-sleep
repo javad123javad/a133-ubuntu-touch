@@ -9,6 +9,10 @@ BAT=/sys/class/power_supply/axp20x-battery
 
 screen_off() { [ "$(cat /sys/class/backlight/*/bl_power)" != 0 ]; }
 bat() { echo "$(cat $BAT/capacity) % $(($(cat $BAT/voltage_now) / 1000)) mV $(cat $BAT/status)"; }
+events() { awk '/pek-dbf|pek-dbr|usb-power-supply|ac-power-supply|rtc|musb/ {n = 0; for (i = 2; i <= 5; i++) n += $i; print $NF, n}' /proc/interrupts; }
+woke_by() {	# which of these came during the sleep: button, plug, clock, USB; the PC's traffic counts as USB
+	local w; w=$(diff <(echo "$1") <(events) | awk '/^>/ {print $2}' | sort -u | paste -sd, -); echo "${w:-something else}"
+}
 busy() {	# prints the reason
 	if [ "$IGNORE_PC" = 0 ]; then
 		[ "$(cat /sys/class/net/usb0/carrier 2>/dev/null)" = 1 ] && { echo "PC connected"; return 0; }
@@ -31,10 +35,10 @@ while sleep 2; do
 		last=$r n=0; continue
 	fi
 	screen_off || continue
-	b=$(bat) t=$(date +%s) s=$(cat /sys/power/suspend_stats/success)
+	e=$(events) b=$(bat) t=$(date +%s) s=$(cat /sys/power/suspend_stats/success)
 	systemctl start suspend.target || { echo "sleep was refused"; n=-60; continue; }
 	if [ "$(cat /sys/power/suspend_stats/success)" -gt "$s" ]; then
-		echo "slept $(($(date +%s) - t)) s; battery: $b -> $(bat)"; n=0
+		echo "slept $(($(date +%s) - t)) s, woken by $(woke_by "$e"); battery: $b -> $(bat)"; n=0
 	else
 		echo "sleep failed: $(cat /sys/power/suspend_stats/last_failed_dev), trying again in a minute"; n=-60
 	fi

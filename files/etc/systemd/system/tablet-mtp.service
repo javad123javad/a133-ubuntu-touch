@@ -1,0 +1,21 @@
+# Started by usb-moded. Runs as the user and sees only the folders below, not the rest of the home folder.
+[Unit]
+Description=Files for a computer over USB (MTP)
+
+[Service]
+User=phablet
+ExecStart=/usr/bin/umtprd
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/tablet-files -/media/phablet /dev/ffs-mtp
+BindPaths=-/home/phablet/Documents:/var/lib/tablet-files/Documents -/home/phablet/Downloads:/var/lib/tablet-files/Downloads
+BindPaths=-/home/phablet/Music:/var/lib/tablet-files/Music -/home/phablet/Pictures:/var/lib/tablet-files/Pictures
+BindPaths=-/home/phablet/Videos:/var/lib/tablet-files/Videos -/home/phablet/.local/share/ketab.javad/Books:/var/lib/tablet-files/Books
+PrivateTmp=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+TimeoutStopSec=5

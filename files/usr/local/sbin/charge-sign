@@ -1,0 +1,30 @@
+#!/bin/bash
+# Shows that the charger (or a computer) was plugged in: the screen comes on (off again after the normal time), with a soft sound unless
+# silent mode is on. repowerd only does this when the battery reports "charging" after "discharging", which can come late
+# or, with a full battery, not at all.
+USB=/sys/class/power_supply/axp20x-usb/online
+SHOW=${SHOW:-6} SOUND=/usr/local/share/sounds/plugged-in.wav
+U=$(id -u phablet)
+
+# How often the power chip saw a plug go in. "online" alone is not enough: a plug pulled during sleep goes unnoticed
+plugs() { awk '/axp20x-usb-power-supply/ {for (i = 2; i <= 5; i++) n += $i; print n; exit}' /proc/interrupts; }
+silent() { [ "$(busctl get-property org.freedesktop.Accounts "/org/freedesktop/Accounts/User$U" \
+	com.lomiri.touch.AccountsService.Sound SilentMode 2>/dev/null)" = "b true" ]; }
+is_host() { grep -qs '^a_' /sys/bus/platform/devices/musb-hdrc*/mode; }	# the tablet powers the plug itself
+
+seen=$(plugs) last=-10
+udevadm monitor --kernel --subsystem-match=power_supply | while read -r line; do
+	n=$(plugs)
+	[ "$n" != "$seen" ] || continue
+	# The plug can be reported before the power is there, and after a sleep nothing more may be reported
+	for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(cat $USB)" = 1 ] && break; sleep 0.2; done
+	seen=$(plugs)
+	[ "$(cat $USB)" = 1 ] || continue
+	[ $((SECONDS - last)) -ge 4 ] || continue	# a plug that wobbles
+	is_host && continue
+	last=$SECONDS
+	timeout "$SHOW" repowerd-cli display on >/dev/null 2>&1 </dev/null &
+	if silent; then echo "plugged in, silent mode"; continue; fi
+	echo "plugged in"
+	runuser -u phablet -- env XDG_RUNTIME_DIR="/run/user/$U" timeout 5 paplay "$SOUND" </dev/null &
+done
