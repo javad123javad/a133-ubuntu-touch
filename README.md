@@ -9,6 +9,7 @@ Written with the help of an AI (Claude).
   `small_windows.py` makes windows below 800x600 possible (questions for permissions never appeared)
   `stale_access.py` and `split_invalidate.py` keep the depth buffer when a render pass is split (missing text in Qt Quick apps);
   `split_test.c` checks it. `shadow_recursion.py` stops an endless loop that crashed the browser; `shadow_test.c` checks it
+- `mesa/fence_test.c`: finish signals for other programs (browser video); the fix is in the a133-img-pvr repository
 - `sound/headphone_icon.c`: headphone icon in the top bar while headphones are plugged in; built copy in `files/usr/local/lib`
 - `lomiri/`: two fixes for window buffers that stayed after an app was closed. `qtmir-prompt-race.patch` shows questions
   for permissions reliably. `mir-nested-auth-fd.patch` (Mir 1.8.3; `patch_mir.py`
