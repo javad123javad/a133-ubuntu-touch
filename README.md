@@ -7,6 +7,8 @@ Written with the help of an AI (Claude).
 - `mesa/`: Mesa 26.3.3 for Mir 1.8. `mir-egl.patch` is UBports' (see `mesa/SOURCE`); `port_mir.py` moves it to 26.3,
   `add_pbuffer.py` adds offscreen surfaces, `zink_ro_fd.py` fixes a buffer leak,
   `small_windows.py` makes windows below 800x600 possible (questions for permissions never appeared)
+  `stale_access.py` and `split_invalidate.py` keep the depth buffer when a render pass is split (missing text in Qt Quick apps);
+  `split_test.c` checks it
 - `lomiri/`: two fixes for window buffers that stayed after an app was closed. `qtmir-prompt-race.patch` shows questions
   for permissions reliably. `mir-nested-auth-fd.patch` (Mir 1.8.3; `patch_mir.py`
   makes the same change in the two built files), `qtmir-orphaned-textures.patch` (qtmir 0.7.2; built with `make_root.sh` and
