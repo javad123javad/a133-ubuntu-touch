@@ -28,6 +28,13 @@ SSH access and passwordless sudo are meant for development: change them for ever
 somebody is logged in over SSH, sound is playing, or an app or program asks for it. The power button and alarms wake it.
 `journalctl -u auto-sleep` shows how long it slept, what woke it and what that cost the battery.
 
+Ubuntu Touch stops every app that is not in front, also when the screen is locked. The browser is excepted, so that web radio plays on
+(user setting; the Music app is excepted from the start):
+
+    gsettings set com.canonical.qtmir lifecycle-exempt-appids "['music.ubports', 'morph-browser']"
+
+The tablet itself still goes to sleep when no sound plays. Back to normal: `gsettings reset com.canonical.qtmir lifecycle-exempt-appids`.
+
 ## USB: files, serial port, charging
 
 `usb-moded` (own program, speaks usb-moded's D-Bus language) switches the port; choose in Settings > USB. SSH works in every mode.
