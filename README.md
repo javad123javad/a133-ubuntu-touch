@@ -35,6 +35,16 @@ Ubuntu Touch stops every app that is not in front, also when the screen is locke
 
 The tablet itself still goes to sleep when no sound plays. Back to normal: `gsettings reset com.canonical.qtmir lifecycle-exempt-appids`.
 
+## Volume sliders
+
+`sound/volume_sliders.c` (preloaded into the sound menu's service, like the headphone icon) changes two things:
+- The low end is louder: volume = 25 % + 0.75 x slider for anything above 0, so 16 % is -26 dB, not -48 dB. 0 and 100 % stay.
+- "Ringtones and notifications" has its own slider below the main one. The main slider and the volume buttons stay on music, also while
+  nothing plays; alarms and calls take them over while they sound. Key clicks are not covered.
+
+`sound/volume_sliders_test.sh [volume_sliders.so]` tests it on the tablet with its own silent sound server. To switch it off, take
+`volume_sliders.so` out of `/etc/systemd/user/ayatana-indicator-sound.service.d/add-ons.conf` and log in again.
+
 ## USB: files, serial port, charging
 
 `usb-moded` (own program, speaks usb-moded's D-Bus language) switches the port; choose in Settings > USB. SSH works in every mode.
