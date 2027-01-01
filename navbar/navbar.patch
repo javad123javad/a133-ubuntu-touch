@@ -1,0 +1,320 @@
+--- a/usr/lib/aarch64-linux-gnu/qt5/qml/Lomiri/Components/1.3/PageHeader.qml
++++ b/usr/lib/aarch64-linux-gnu/qt5/qml/Lomiri/Components/1.3/PageHeader.qml
+@@ -15,6 +15,7 @@
+  */
+ 
+ import QtQuick 2.4
++import QtQuick 2.5 as QtQuick25
+ import Lomiri.Components 1.3
+ 
+ /*!
+@@ -187,6 +188,23 @@
+         }
+     }
+ 
++    // The back key does what the arrow in the header does.
++    QtQuick25.Shortcut {
++        readonly property var arrow: {
++            for (var i = 0; i < leading.actions.length; i++) {
++                var a = leading.actions[i];
++                if (a && a.visible && a.enabled && (a.iconName === "back" || a.iconName === "go-previous"
++                                                    || a.objectName === "pagestack_back_action")) {
++                    return a;
++                }
++            }
++            return null;
++        }
++        sequence: "Back"
++        enabled: header.visible && header.enabled && arrow !== null
++        onActivated: arrow.trigger()
++    }
++
+     /*!
+       \qmlproperty ActionBar trailingActionBar
+       The \l ActionBar with trailing actions.
+--- a/usr/share/lomiri/Shell.qml
++++ b/usr/share/lomiri/Shell.qml
+@@ -333,6 +333,7 @@
+         id: availableDesktopAreaItem
+         anchors.fill: parent
+         anchors.topMargin: panel.fullscreenMode ? 0 : panel.minimizedPanelHeight
++        anchors.bottomMargin: navigationBar.reservedHeight
+         anchors.leftMargin: (launcher.lockedByUser && launcher.lockAllowed) ? launcher.panelWidth : 0
+     }
+ 
+@@ -341,6 +342,11 @@
+         schema.id: "com.lomiri.Shell"
+     }
+ 
++    GSettings {
++        id: navigationBarSettings
++        schema.id: "com.a133.navigation-bar"
++    }
++
+     PanelState {
+         id: panelState
+         objectName: "panelState"
+@@ -350,7 +356,7 @@
+         id: stages
+         objectName: "stages"
+         width: parent.width
+-        height: parent.height
++        height: parent.height - navigationBar.reservedHeight
+ 
+         Stage {
+             id: stage
+@@ -437,6 +443,7 @@
+         anchors {
+             fill: parent
+             topMargin: panel.panelHeight
++            bottomMargin: navigationBar.shownHeight
+             leftMargin: (launcher.lockedByUser && launcher.lockAllowed) ? launcher.panelWidth : 0
+         }
+         z: notifications.useModal || panel.indicators.shown || wizard.active || tutorial.running || launcher.drawerShown ? overlay.z + 1 : overlay.z - 1
+@@ -626,6 +633,7 @@
+             id: panel
+             objectName: "panel"
+             anchors.fill: parent //because this draws indicator menus
++            anchors.bottomMargin: navigationBar.shownHeight
+             blurSource: shell.blurSource
+             z: screenshotEditor.visible ? screenshotEditorContainer.z + 1 : 0
+             mode: shell.usageScenario == "desktop" ? "windowed" : "staged"
+@@ -693,6 +701,7 @@
+             anchors.top: parent.top
+             anchors.topMargin: panel.panelHeight
+             anchors.bottom: parent.bottom
++            anchors.bottomMargin: navigationBar.shownHeight
+             width: parent.width
+             dragAreaWidth: shell.edgeSize
+             available: tutorial.launcherEnabled
+@@ -706,7 +715,7 @@
+             superPressed: physicalKeysMapper.superPressed
+             superTabPressed: physicalKeysMapper.superTabPressed
+             panelWidth: units.gu(settings.launcherWidth)
+-            lockedVisible: (lockedByUser || shell.atDesktop) && lockAllowed
++            lockedVisible: (lockedByUser || shell.atDesktop || (stage.atHome && !stage.spreadShown && !greeter.active)) && lockAllowed
+             blurSource: shell.blurSource
+             topPanelHeight: panel.panelHeight
+             drawerEnabled: !greeter.active && tutorial.launcherLongSwipeEnabled
+@@ -941,6 +950,54 @@
+         }
+     }
+ 
++    InputEventGenerator {
++        id: navigationKeys
++    }
++
++    NavigationBar {
++        id: navigationBar
++        objectName: "navigationBar"
++
++        // The room stays while the lock screen covers the apps, so that they are not resized at every lock.
++        readonly property real reservedHeight: navigationBarSettings.enabled === true && shell.mode !== "greeter"
++                                               && !wizard.active && !tutorial.running
++                                               && !panel.focusedSurfaceIsFullscreen && !greeter.hasLockedApp ? height : 0
++        readonly property real shownHeight: visible ? height : 0
++
++        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
++        height: units.gu(4.5)
++        z: overlay.z + 2
++        visible: reservedHeight > 0 && !greeter.shown && !shell.waitingOnGreeter && !screenshotEditor.visible
++        enabled: !notifications.useModal
++
++        onBack: {
++            if (!panel.indicators.fullyClosed) {
++                panel.indicators.hide();
++            } else if (launcher.shown && !launcher.lockedVisible) {
++                launcher.hide();
++            } else if (stage.spreadShown) {
++                stage.closeSpread();
++            } else {
++                // 158 is KEY_BACK
++                navigationKeys.generateKeyEvent(Qt.Key_Back, true, Qt.NoModifier, inputFilter.lastInputTimestamp, 158);
++                navigationKeys.generateKeyEvent(Qt.Key_Back, false, Qt.NoModifier, inputFilter.lastInputTimestamp, 158);
++            }
++        }
++        onHome: {
++            panel.indicators.hide();
++            if (stage.spreadShown || !(navigationBarSettings.homeOpensAppList || stage.atHome || shell.atDesktop)) {
++                launcher.hide();
++                stage.showHome();
++            } else {
++                launcher.toggleDrawer(false, false, true);
++            }
++        }
++        onRecents: {
++            panel.indicators.hide();
++            stage.toggleSpread();
++        }
++    }
++
+     Dialogs {
+         id: dialogs
+         objectName: "dialogs"
+--- a/usr/share/lomiri/Stage/Stage.qml
++++ b/usr/share/lomiri/Stage/Stage.qml
+@@ -175,6 +175,27 @@
+         priv.goneToSpread = false;
+     }
+ 
++    property bool atHome: false // apps are open, but all of them are put aside
++
++    function showHome() {
++        homeTimer.interval = spreadShown ? 100 : 0; // closing the spread brings an app to the front first
++        closeSpread();
++        homeTimer.start();
++    }
++
++    Timer {
++        id: homeTimer
++        onTriggered: priv.minimizeAllWindows()
++    }
++
++    function toggleSpread() {
++        if (spreadShown) {
++            closeSpread();
++        } else if (spreadEnabled) {
++            priv.goneToSpread = true;
++        }
++    }
++
+     onSpreadEnabledChanged: {
+         if (!spreadEnabled && spreadShown) {
+             closeSpread();
+@@ -452,6 +473,15 @@
+             }
+         }
+ 
++        function updateAtHome() {
++            var all = appRepeater.count > 0;
++            for (var i = 0; i < appRepeater.count && all; i++) {
++                var appDelegate = appRepeater.itemAt(i);
++                all = !appDelegate || appDelegate.minimized;
++            }
++            root.atHome = all;
++        }
++
+         function minimizeAllWindows() {
+             for (var i = appRepeater.count - 1; i >= 0; i--) {
+                 var appDelegate = appRepeater.itemAt(i);
+@@ -640,7 +670,7 @@
+             //       in staged mode, when it switches to Windowed mode it will suddenly
+             //       resume all those apps at once. We might want to avoid that.
+             property var requestedState: root.mode === "windowed"
+-                   || (!root.suspended && model.application && priv.focusedAppDelegate &&
++                   || (!root.suspended && !root.atHome && model.application && priv.focusedAppDelegate &&
+                        (priv.focusedAppDelegate.appId === model.application.appId ||
+                         priv.mainStageAppId === model.application.appId ||
+                         priv.sideStageAppId === model.application.appId))
+@@ -1095,6 +1125,7 @@
+             id: appRepeater
+             model: topLevelSurfaceList
+             objectName: "appRepeater"
++            onCountChanged: Qt.callLater(priv.updateAtHome)
+ 
+             function indexOf(delegateItem) {
+                 for (var i = 0; i < count; i++) {
+@@ -1269,6 +1300,7 @@
+ 
+                 readonly property bool minimized: windowState & WindowStateStorage.WindowStateMinimized
+                 readonly property bool fullscreen: windowState === WindowStateStorage.WindowStateFullscreen
++                onMinimizedChanged: priv.updateAtHome()
+ 
+                 readonly property bool canBeMaximized: canBeMaximizedHorizontally && canBeMaximizedVertically
+                 readonly property bool canBeMaximizedLeftRight: (maximumWidth == 0 || maximumWidth >= appContainer.width/2) &&
+@@ -1784,7 +1816,7 @@
+                             x: stageMaths.itemX
+                             y: root.availableDesktopArea.y
+                             visuallyMaximized: true
+-                            visible: appDelegate.x < root.width
++                            visible: appDelegate.x < root.width && !appDelegate.minimized
+                         }
+                         PropertyChanges {
+                             target: appDelegate
+@@ -1821,7 +1853,7 @@
+                             y: root.availableDesktopArea.y
+                             z: stageMaths.itemZ
+                             visuallyMaximized: true
+-                            visible: appDelegate.x < root.width
++                            visible: appDelegate.x < root.width && !appDelegate.minimized
+                         }
+                         PropertyChanges {
+                             target: appDelegate
+--- a/usr/share/lomiri-system-settings/qml-plugins/gestures/PageComponent.qml
++++ b/usr/share/lomiri-system-settings/qml-plugins/gestures/PageComponent.qml
+@@ -30,6 +30,11 @@
+     flickable: gesturesFlickable
+ 
+     GSettings {
++        id: navigationBarSettings
++        schema.id: "com.a133.navigation-bar"
++    }
++
++    GSettings {
+         id: shellGsetting
+         schema.id: "com.lomiri.Shell"
+     }
+@@ -157,6 +162,31 @@
+                 }
+             }
+ 
++            SettingsListItems.Standard {
++                text: i18n.tr("Buttons at the bottom")
++                layout.subtitle.text: i18n.tr("Back, home and recent apps")
++                Switch {
++                    objectName: "navigationBar"
++                    property bool serverChecked: navigationBarSettings.enabled === true
++                    onServerCheckedChanged: checked = serverChecked
++                    Component.onCompleted: checked = serverChecked
++                    onTriggered: navigationBarSettings.enabled = checked
++                }
++            }
++
++            SettingsListItems.Standard {
++                text: i18n.tr("Home opens the app list")
++                layout.subtitle.text: i18n.tr("Otherwise it goes to the main screen")
++                visible: navigationBarSettings.enabled === true
++                Switch {
++                    objectName: "navigationBarHome"
++                    property bool serverChecked: navigationBarSettings.homeOpensAppList === true
++                    onServerCheckedChanged: checked = serverChecked
++                    Component.onCompleted: checked = serverChecked
++                    onTriggered: navigationBarSettings.homeOpensAppList = checked
++                }
++            }
++
+             SettingsListItems.Standard {
+                 id: screenshotEditor
+                 text: i18n.tr("Screenshot editor")
+--- a/usr/share/morph-browser/webbrowser/Browser.qml
++++ b/usr/share/morph-browser/webbrowser/Browser.qml
+@@ -1823,6 +1823,13 @@
+         onActivated: internal.historyGoBack()
+     }
+ 
++    // The back button at the bottom of the screen
++    Shortcut {
++        sequence: "Back"
++        enabled: contentsContainer.visible
++        onActivated: internal.historyGoBack()
++    }
++
+     // Alt+→ or Shift+Backspace: Goes to the next page in history
+     Shortcut {
+         sequence: StandardKey.Forward
+--- a/usr/share/morph-browser/webcontainer/WebApp.qml
++++ b/usr/share/morph-browser/webcontainer/WebApp.qml
+@@ -557,6 +557,13 @@
+         onActivated: currentWebview.goBack()
+     }
+ 
++    // The back button at the bottom of the screen
++    Shortcut {
++        sequence: "Back"
++        enabled: currentWebview && currentWebview.canGoBack
++        onActivated: currentWebview.goBack()
++    }
++
+     // Alt+→ or Shift+Backspace: Goes to the next page
+     Shortcut {
+         sequence: StandardKey.Forward

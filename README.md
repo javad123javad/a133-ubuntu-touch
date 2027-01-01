@@ -11,6 +11,14 @@ Written with the help of an AI (Claude).
   `split_test.c` checks it. `shadow_recursion.py` stops an endless loop that crashed the browser; `shadow_test.c` checks it
 - `mesa/fence_test.c`: finish signals for other programs (browser video); the fix is in the a133-img-pvr repository
 - `sound/headphone_icon.c`: headphone icon in the top bar while headphones are plugged in; built copy in `files/usr/local/lib`
+- `navbar/`: back, home and recent apps at the bottom of the screen, as on Android (Settings > Gestures > "Buttons at the
+  bottom" turns it off; hidden in full screen and on the lock screen). Copy the folder to the tablet and run `install.sh`
+  there as root; `install.sh remove` puts the original files back. Run it again after a system update that replaced them.
+  Home puts all apps aside and shows the main screen, pressed again the app list ("Home opens the app list" in the same
+  place skips the main screen). Back sends the back key. For apps to get it, two things were missing: a name for the key
+  (`lomiri/qtmir-back-key.patch`, needs the built qtmir module) and "back" in the list of keys that apps know
+  (`app_keys.py`, run by `install.sh`). The browser and the toolkit's back arrow react to it; other apps have to listen
+  for `Qt.Key_Back`.
 - `lomiri/`: two fixes for window buffers that stayed after an app was closed. `qtmir-prompt-race.patch` shows questions
   for permissions reliably. `mir-nested-auth-fd.patch` (Mir 1.8.3; `patch_mir.py`
   makes the same change in the two built files), `qtmir-orphaned-textures.patch` (qtmir 0.7.2; built with `make_root.sh` and

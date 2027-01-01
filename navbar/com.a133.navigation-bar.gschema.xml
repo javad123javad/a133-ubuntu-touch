@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="com.a133.navigation-bar" path="/com/a133/navigation-bar/">
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Show back, home and recent apps at the bottom of the screen</summary>
+    </key>
+    <key name="home-opens-app-list" type="b">
+      <default>false</default>
+      <summary>The home button opens the list of all apps instead of the main screen</summary>
+    </key>
+  </schema>
+</schemalist>

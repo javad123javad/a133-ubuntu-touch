@@ -1,0 +1,38 @@
+--- a/src/modules/QtMir/Application/mirsurface.cpp
++++ b/src/modules/QtMir/Application/mirsurface.cpp
+@@ -822,6 +822,17 @@
+     event->accept();
+ }
+ 
++// A back key made by the shell (InputEventGenerator) has no keysym, and mirclient apps ignore keys without one
++static mir::EventUPtr makeMirKeyEvent(QKeyEvent *qtEvent)
++{
++    if (qtEvent->key() != Qt::Key_Back || qtEvent->nativeVirtualKey())
++        return EventBuilder::instance()->makeMirEvent(qtEvent);
++    QKeyEvent named(qtEvent->type(), qtEvent->key(), qtEvent->modifiers(), qtEvent->nativeScanCode(),
++                    0x1008ff26 /* XKB_KEY_XF86Back */, qtEvent->nativeModifiers(), qtEvent->text(), qtEvent->isAutoRepeat());
++    named.setTimestamp(qtEvent->timestamp());
++    return EventBuilder::instance()->makeMirEvent(&named);
++}
++
+ void MirSurface::keyPressEvent(QKeyEvent *qtEvent)
+ {
+     {
+@@ -836,7 +847,7 @@
+         }
+     }
+ 
+-    auto ev = EventBuilder::instance()->makeMirEvent(qtEvent);
++    auto ev = makeMirKeyEvent(qtEvent);
+     auto ev1 = reinterpret_cast<MirKeyboardEvent const*>(ev.get());
+     m_controller->deliverKeyboardEvent(m_window, ev1);
+     qtEvent->accept();
+@@ -846,7 +857,7 @@
+ {
+     if (isKeyPressed(qtEvent->nativeScanCode())) {
+         forgetPressedKey(qtEvent->nativeScanCode());
+-        auto ev = EventBuilder::instance()->makeMirEvent(qtEvent);
++        auto ev = makeMirKeyEvent(qtEvent);
+         auto ev1 = reinterpret_cast<MirKeyboardEvent const*>(ev.get());
+         m_controller->deliverKeyboardEvent(m_window, ev1);
+     } else {
