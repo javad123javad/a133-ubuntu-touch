@@ -1,0 +1,64 @@
+diff --git a/src/platforms/mirserver/wrappedwindowmanagementpolicy.cpp b/src/platforms/mirserver/wrappedwindowmanagementpolicy.cpp
+index f01384ce..703f0fe8 100644
+--- a/src/platforms/mirserver/wrappedwindowmanagementpolicy.cpp
++++ b/src/platforms/mirserver/wrappedwindowmanagementpolicy.cpp
+@@ -564,6 +564,14 @@ void WrappedWindowManagementPolicy::advise_focus_gained(const miral::WindowInfo
+ 
+ void WrappedWindowManagementPolicy::advise_state_change(const miral::WindowInfo &info, MirWindowState state)
+ {
++    // An app may minimize its window by itself. Remember what activate() has to restore
++    if (state == mir_window_state_minimized) {
++        auto extraInfo = qtmir::getExtraInfo(info);
++        if (extraInfo->state != Mir::MinimizedState) {
++            extraInfo->previousState = extraInfo->state;
++        }
++    }
++
+     m_wrapper->advise_state_change(info, state);
+ }
+ 
+@@ -658,8 +666,9 @@ void WrappedWindowManagementPolicy::activate(const miral::Window &window)
+             // restore from minimized if needed
+             if (windowInfo.state() == mir_window_state_minimized) {
+                 auto extraInfo = qtmir::getExtraInfo(windowInfo);
+-                Q_ASSERT(extraInfo->previousState != Mir::MinimizedState);
+-                requestState(window, extraInfo->previousState);
++                auto const previousState = extraInfo->previousState;
++                requestState(window, previousState == Mir::MinimizedState || previousState == Mir::UnknownState
++                                     ? Mir::RestoredState : previousState);
+             }
+         }
+ 
+@@ -710,6 +719,21 @@ void WrappedWindowManagementPolicy::raise(const miral::Window &window)
+     });
+ }
+ 
++static bool isLastShownWindow(miral::WindowManagerTools &tools, const miral::Window &window)
++{
++    bool last = true;
++    tools.for_each_application([&](miral::ApplicationInfo &application) {
++        for (auto const &other : application.windows()) {
++            auto const &info = tools.info_for(other);
++            if (other != window && info.is_visible()
++                    && (info.type() == mir_window_type_normal || info.type() == mir_window_type_freestyle)) {
++                last = false;
++            }
++        }
++    });
++    return last;
++}
++
+ void WrappedWindowManagementPolicy::requestState(const miral::Window &window, const Mir::State state)
+ {
+     try {
+@@ -731,6 +755,10 @@ void WrappedWindowManagementPolicy::requestState(const miral::Window &window, co
+             Q_EMIT d->m_windowModel.windowStateChanged(windowInfo, state);
+         } else {
+             tools.invoke_under_lock([&]() {
++                if (state == Mir::MinimizedState && tools.active_window() == window && isLastShownWindow(tools, window)) {
++                    // Otherwise Mir gives the focus to a minimized window, which brings that one back
++                    tools.select_active_window({});
++                }
+                 tools.modify_window(windowInfo, modifications);
+             });
+         }

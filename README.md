@@ -17,12 +17,15 @@ Written with the help of an AI (Claude).
   Home puts all apps aside and shows the main screen, pressed again the app list ("Home opens the app list" in the same
   place skips the main screen). Back sends the back key. For apps to get it, two things were missing: a name for the key
   (`lomiri/qtmir-back-key.patch`, needs the built qtmir module) and "back" in the list of keys that apps know
-  (`app_keys.py`, run by `install.sh`). The browser and the toolkit's back arrow react to it; other apps have to listen
-  for `Qt.Key_Back`.
+  (`app_keys.py`, run by `install.sh`). The browser and the toolkit's back arrow react to it; on the first page
+  they leave to the main screen (`showMinimized()`). Other apps have to listen for `Qt.Key_Back` and do the same. Needs
+  `lomiri/qtmir-minimize.patch`, see below.
 - `lomiri/`: two fixes for window buffers that stayed after an app was closed. `qtmir-prompt-race.patch` shows questions
   for permissions reliably. `mir-nested-auth-fd.patch` (Mir 1.8.3; `patch_mir.py`
   makes the same change in the two built files), `qtmir-orphaned-textures.patch` (qtmir 0.7.2; built with `make_root.sh` and
-  `build_qtmir.sh` in `gpu_ddk/lomiri_build`), `swap.sh` installs on the tablet and goes back if Lomiri does not start
+  `build_qtmir.sh` in `gpu_ddk/lomiri_build`), `swap.sh` installs on the tablet and goes back if Lomiri does not start.
+  `qtmir-minimize.patch` (library `libqt5mir1server.so.1`, built with `build_server.sh`): an app that minimized its own window
+  and was opened again could end Lomiri (failed assertion), and with several apps open Mir brought a minimized one back
 
 Works: display, GPU, touch, on-screen keyboard, Wi-Fi, speaker, Bluetooth scanning. Not yet: starting without a PC,
 screen off, pairing.

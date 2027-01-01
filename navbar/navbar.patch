@@ -1,32 +1,62 @@
 --- a/usr/lib/aarch64-linux-gnu/qt5/qml/Lomiri/Components/1.3/PageHeader.qml
 +++ b/usr/lib/aarch64-linux-gnu/qt5/qml/Lomiri/Components/1.3/PageHeader.qml
-@@ -15,6 +15,7 @@
+@@ -15,6 +15,8 @@
   */
  
  import QtQuick 2.4
 +import QtQuick 2.5 as QtQuick25
++import QtQuick.Window 2.2 as QtQuickWindow
  import Lomiri.Components 1.3
  
  /*!
-@@ -187,6 +188,23 @@
+@@ -187,6 +189,52 @@
          }
      }
  
-+    // The back key does what the arrow in the header does.
-+    QtQuick25.Shortcut {
-+        readonly property var arrow: {
-+            for (var i = 0; i < leading.actions.length; i++) {
-+                var a = leading.actions[i];
-+                if (a && a.visible && a.enabled && (a.iconName === "back" || a.iconName === "go-previous"
-+                                                    || a.objectName === "pagestack_back_action")) {
-+                    return a;
-+                }
++    // The back key does what the arrow in the header does. On an app's first page, without arrow, it leaves the app.
++    property var __backArrow: {
++        for (var i = 0; i < leading.actions.length; i++) {
++            var a = leading.actions[i];
++            if (a && a.visible && a.enabled && (a.iconName === "back" || a.iconName === "go-previous"
++                                                || a.objectName === "pagestack_back_action")) {
++                return a;
 +            }
++        }
++        return null;
++    }
++    readonly property bool __inApp: Qt.platform.pluginName.indexOf("server") < 0 // not in the shell itself
++    function __findBackArrow(item) {
++        if (!item.visible) {
 +            return null;
 +        }
++        if (item.__backArrow) {
++            return item.__backArrow;
++        }
++        for (var i = item.children.length - 1; i >= 0; i--) {
++            var found = __findBackArrow(item.children[i]);
++            if (found) {
++                return found;
++            }
++        }
++        return null;
++    }
++    function __goBack() {
++        var top = header;
++        while (top.parent) {
++            top = top.parent;
++        }
++        var arrow = __backArrow || __findBackArrow(top); // several headers can be visible, next to each other
++        if (arrow) {
++            arrow.trigger();
++        } else if (__inApp) {
++            header.QtQuickWindow.Window.window.showMinimized();
++        }
++    }
++    QtQuick25.Shortcut {
 +        sequence: "Back"
-+        enabled: header.visible && header.enabled && arrow !== null
-+        onActivated: arrow.trigger()
++        enabled: header.visible && header.enabled && (header.__inApp || header.__backArrow !== null)
++        onActivated: header.__goBack()
++        onActivatedAmbiguously: header.__goBack()
 +    }
 +
      /*!
@@ -153,22 +183,22 @@
          objectName: "dialogs"
 --- a/usr/share/lomiri/Stage/Stage.qml
 +++ b/usr/share/lomiri/Stage/Stage.qml
-@@ -175,6 +175,27 @@
+@@ -113,7 +113,7 @@
+         target: topLevelSurfaceList
+         restoreMode: Binding.RestoreBinding
+         property: "rootFocus"
+-        value: interactive
++        value: interactive && !homeFocus
+     }
+ 
+     onInteractiveChanged: {
+@@ -175,6 +175,76 @@
          priv.goneToSpread = false;
      }
  
 +    property bool atHome: false // apps are open, but all of them are put aside
-+
-+    function showHome() {
-+        homeTimer.interval = spreadShown ? 100 : 0; // closing the spread brings an app to the front first
-+        closeSpread();
-+        homeTimer.start();
-+    }
-+
-+    Timer {
-+        id: homeTimer
-+        onTriggered: priv.minimizeAllWindows()
-+    }
++    property bool homeFocus: false // no app has the focus. Otherwise Mir gives it to the app used before, which brings that one back
++    property alias goingHome: goingHomeTimer.running
 +
 +    function toggleSpread() {
 +        if (spreadShown) {
@@ -178,10 +208,68 @@
 +        }
 +    }
 +
++    function showHome() {
++        homeTimer.interval = spreadShown ? 300 : 0; // closing the spread brings an app to the front first
++        closeSpread();
++        homeTimer.start();
++    }
++
++    Timer {
++        id: homeTimer
++        onTriggered: {
++            goingHomeTimer.start();
++            root.homeFocus = true;
++            priv.minimizeAllWindows();
++        }
++    }
++
++    Timer {
++        id: goingHomeTimer // apps stay hidden while Mir puts them aside
++        interval: 400
++    }
++
++    Timer {
++        // Mir may still have given the focus to an app, which brought that one back. Now no app has it: put it aside again
++        interval: 60
++        repeat: true
++        running: root.goingHome
++        onTriggered: {
++            if (!root.atHome) {
++                priv.minimizeAllWindows();
++            }
++        }
++    }
++
++    Timer {
++        id: leftHomeTimer // the chosen app has the focus and is on top by then
++        interval: 200
++        onTriggered: root.homeFocus = false
++    }
++
++    Timer {
++        id: newAppTimer
++        interval: 300
++        onTriggered: {
++            if (root.homeFocus && !root.atHome && !leftHomeTimer.running) {
++                if (appRepeater.count > 0) {
++                    appRepeater.itemAt(0).activate();
++                } else {
++                    root.homeFocus = false;
++                }
++            }
++        }
++    }
++
++    onAtHomeChanged: {
++        if (!atHome && homeFocus && !goingHome) {
++            newAppTimer.start();
++        }
++    }
++
      onSpreadEnabledChanged: {
          if (!spreadEnabled && spreadShown) {
              closeSpread();
-@@ -452,6 +473,15 @@
+@@ -452,6 +522,15 @@
              }
          }
  
@@ -197,7 +285,7 @@
          function minimizeAllWindows() {
              for (var i = appRepeater.count - 1; i >= 0; i--) {
                  var appDelegate = appRepeater.itemAt(i);
-@@ -640,7 +670,7 @@
+@@ -640,7 +719,7 @@
              //       in staged mode, when it switches to Windowed mode it will suddenly
              //       resume all those apps at once. We might want to avoid that.
              property var requestedState: root.mode === "windowed"
@@ -206,7 +294,7 @@
                         (priv.focusedAppDelegate.appId === model.application.appId ||
                          priv.mainStageAppId === model.application.appId ||
                          priv.sideStageAppId === model.application.appId))
-@@ -1095,6 +1125,7 @@
+@@ -1095,6 +1174,7 @@
              id: appRepeater
              model: topLevelSurfaceList
              objectName: "appRepeater"
@@ -214,29 +302,46 @@
  
              function indexOf(delegateItem) {
                  for (var i = 0; i < count; i++) {
-@@ -1269,6 +1300,7 @@
+@@ -1269,6 +1349,13 @@
  
                  readonly property bool minimized: windowState & WindowStateStorage.WindowStateMinimized
                  readonly property bool fullscreen: windowState === WindowStateStorage.WindowStateFullscreen
-+                onMinimizedChanged: priv.updateAtHome()
++                onMinimizedChanged: {
++                    priv.updateAtHome();
++                    // An app that puts itself aside (back on its first page) leaves to the main screen, not to the app below
++                    if (minimized && root.mode !== "windowed" && !root.goingHome) {
++                        root.showHome();
++                    }
++                }
  
                  readonly property bool canBeMaximized: canBeMaximizedHorizontally && canBeMaximizedVertically
                  readonly property bool canBeMaximizedLeftRight: (maximumWidth == 0 || maximumWidth >= appContainer.width/2) &&
-@@ -1784,7 +1816,7 @@
+@@ -1358,6 +1445,10 @@
+                     }
+                     appDelegate.focus = true;
+ 
++                    if (root.homeFocus && !root.goingHome) {
++                        leftHomeTimer.start();
++                    }
++
+                     // Don't set focusedAppDelegate (and signal mainAppChanged) unnecessarily
+                     // which can happen after getting interactive again.
+                     if (priv.focusedAppDelegate !== appDelegate)
+@@ -1784,7 +1875,7 @@
                              x: stageMaths.itemX
                              y: root.availableDesktopArea.y
                              visuallyMaximized: true
 -                            visible: appDelegate.x < root.width
-+                            visible: appDelegate.x < root.width && !appDelegate.minimized
++                            visible: appDelegate.x < root.width && !appDelegate.minimized && !root.goingHome
                          }
                          PropertyChanges {
                              target: appDelegate
-@@ -1821,7 +1853,7 @@
+@@ -1821,7 +1912,7 @@
                              y: root.availableDesktopArea.y
                              z: stageMaths.itemZ
                              visuallyMaximized: true
 -                            visible: appDelegate.x < root.width
-+                            visible: appDelegate.x < root.width && !appDelegate.minimized
++                            visible: appDelegate.x < root.width && !appDelegate.minimized && !root.goingHome
                          }
                          PropertyChanges {
                              target: appDelegate
@@ -288,15 +393,21 @@
                  text: i18n.tr("Screenshot editor")
 --- a/usr/share/morph-browser/webbrowser/Browser.qml
 +++ b/usr/share/morph-browser/webbrowser/Browser.qml
-@@ -1823,6 +1823,13 @@
+@@ -1823,6 +1823,19 @@
          onActivated: internal.historyGoBack()
      }
  
-+    // The back button at the bottom of the screen
++    // The back button at the bottom of the screen; without a previous page it leaves the browser
 +    Shortcut {
 +        sequence: "Back"
 +        enabled: contentsContainer.visible
-+        onActivated: internal.historyGoBack()
++        onActivated: {
++            if (currentWebview && currentWebview.canGoBack) {
++                internal.historyGoBack();
++            } else {
++                browser.Window.window.showMinimized();
++            }
++        }
 +    }
 +
      // Alt+→ or Shift+Backspace: Goes to the next page in history
@@ -304,15 +415,29 @@
          sequence: StandardKey.Forward
 --- a/usr/share/morph-browser/webcontainer/WebApp.qml
 +++ b/usr/share/morph-browser/webcontainer/WebApp.qml
-@@ -557,6 +557,13 @@
+@@ -17,6 +17,7 @@
+  */
+ 
+ import QtQuick 2.7
++import QtQuick.Window 2.2
+ import QtWebEngine 1.10
+ import Qt.labs.settings 1.0
+ import webbrowsercommon.private 0.1
+@@ -557,6 +558,19 @@
          onActivated: currentWebview.goBack()
      }
  
-+    // The back button at the bottom of the screen
++    // The back button at the bottom of the screen; without a previous page it leaves the browser
 +    Shortcut {
 +        sequence: "Back"
-+        enabled: currentWebview && currentWebview.canGoBack
-+        onActivated: currentWebview.goBack()
++        enabled: true
++        onActivated: {
++            if (currentWebview && currentWebview.canGoBack) {
++                currentWebview.goBack();
++            } else {
++                webapp.Window.window.showMinimized();
++            }
++        }
 +    }
 +
      // Alt+→ or Shift+Backspace: Goes to the next page
