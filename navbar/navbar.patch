@@ -69,7 +69,7 @@
      property bool finishedExpanding: false
      property bool selected: false
 -    property real iconHeight: units.gu(2)
-+    property real iconHeight: units.gu(3)
++    property real iconHeight: units.gu(2.5)
      readonly property color color: {
          if (!expanded) return theme.palette.normal.backgroundText;
          if (!selected) return theme.palette.disabled.backgroundText;
@@ -78,7 +78,7 @@
  
          width: leftLabelItem.width + iconsItem.width + rightLabelItem.width
 -        implicitHeight: units.gu(2)
-+        implicitHeight: units.gu(3)
++        implicitHeight: units.gu(2.5)
  
          Label {
              id: leftLabelItem
@@ -88,7 +88,7 @@
              font.family: "Ubuntu"
 -            fontSize: "medium"
 -            font.weight: Font.Light
-+            fontSize: "large"
++            font.pixelSize: units.dp(15)
 +            font.weight: Font.Medium
              color: root.color
              Behavior on color { ColorAnimation { duration: LomiriAnimation.FastDuration; easing: LomiriAnimation.StandardEasing } }
@@ -113,11 +113,22 @@
              font.family: "Ubuntu"
 -            fontSize: "medium"
 -            font.weight: Font.Light
-+            fontSize: "large"
++            font.pixelSize: units.dp(15)
 +            font.weight: Font.Medium
              color: root.color
              Behavior on color { ColorAnimation { duration: LomiriAnimation.FastDuration; easing: LomiriAnimation.StandardEasing } }
          }
+--- a/usr/share/lomiri/Panel/WithoutCutouts/LomiriPanel/Panel.qml
++++ b/usr/share/lomiri/Panel/WithoutCutouts/LomiriPanel/Panel.qml
+@@ -417,7 +417,7 @@
+                 top: parent.top
+                 right: parent.right
+             }
+-            width: root.menuWidth
++            width: root.partialWidth ? units.gu(56) : root.menuWidth
+             minimizedPanelHeight: root.minimizedPanelHeight
+             expandedPanelHeight: root.expandedPanelHeight
+             openedHeight: root.height
 --- a/usr/share/lomiri/Shell.qml
 +++ b/usr/share/lomiri/Shell.qml
 @@ -333,6 +333,7 @@
@@ -169,7 +180,7 @@
                                 && shell.orientation === Qt.PortraitOrientation
                                 && deviceConfig.collapsedPanelHeight
 -                               || units.gu(3)
-+                               || units.gu(4)
++                               || units.gu(3.5)
              expandedPanelHeight: units.gu(7)
              applicationMenuContentX: launcher.lockedVisible ? launcher.panelWidth : 0
              screenIndex: shell.screenIndex

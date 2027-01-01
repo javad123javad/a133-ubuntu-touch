@@ -20,8 +20,8 @@ Written with the help of an AI (Claude).
   (`app_keys.py`, run by `install.sh`). The browser and the toolkit's back arrow react to it; on the first page
   they leave to the main screen (`showMinimized()`). Other apps have to listen for `Qt.Key_Back` and do the same. Needs
   `lomiri/qtmir-minimize.patch`, see below.
-  The same patch makes the top bar readable in bright light: bar 32 instead of 24 pixels, icons 24 instead of 16 and drawn
-  twice (solid lines), larger and bolder text.
+  The same patch makes the top bar readable in bright light: bar 28 instead of 24 pixels, icons 20 instead of 16 and drawn
+  twice (solid lines), bolder text, and 448 instead of 320 pixels for the icons (those that do not fit are hidden).
 - `lomiri/`: two fixes for window buffers that stayed after an app was closed. `qtmir-prompt-race.patch` shows questions
   for permissions reliably. `mir-nested-auth-fd.patch` (Mir 1.8.3; `patch_mir.py`
   makes the same change in the two built files), `qtmir-orphaned-textures.patch` (qtmir 0.7.2; built with `make_root.sh` and
