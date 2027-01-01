@@ -27,6 +27,7 @@ SSH access and passwordless sudo are meant for development: change them for ever
 `auto-sleep.service` puts the tablet to sleep 10 s after the screen went off. It stays awake while a PC is connected over USB,
 somebody is logged in over SSH, sound is playing, or an app or program asks for it. The power button and alarms wake it.
 `journalctl -u auto-sleep` shows how long it slept, what woke it and what that cost the battery.
+Bluetooth is off during the sleep; its firmware is loaded again when the screen comes on (ready after about 10 s).
 
 Ubuntu Touch stops every app that is not in front, also when the screen is locked. The browser is excepted, so that web radio plays on
 (user setting; the Music app is excepted from the start):

@@ -4,7 +4,10 @@
 # when it wakes and the screen stays off, it goes back to sleep.
 # Stays awake while: a PC is connected (USB network), somebody is logged in over SSH, sound is playing,
 # an app asked repowerd for it, or a program blocks sleep (systemd-inhibit).
+# The Bluetooth chip no longer answers after a sleep until its firmware is loaded again (8 s). So its service is stopped before
+# the sleep and started when the screen comes on or something keeps the tablet awake, not at every short wake-up in between.
 WAIT=${WAIT:-10} IGNORE_PC=${IGNORE_PC:-0}
+BT=xr829-bluetooth.service BT_OFF=${BT_OFF:-/run/auto-sleep.bluetooth}
 BAT=/sys/class/power_supply/axp20x-battery
 
 screen_off() { [ "$(cat /sys/class/backlight/*/bl_power)" != 0 ]; }
@@ -26,14 +29,22 @@ busy() {	# prints the reason
 	return 1
 }
 
+bt_stop() { systemctl -q is-active $BT && touch "$BT_OFF" && timeout 15 systemctl stop $BT; }
+bt_start() {	# reset-failed: many short sleeps must not reach the service's start limit
+	[ -e "$BT_OFF" ] || return 0
+	systemctl reset-failed $BT 2>/dev/null; systemctl start --no-block $BT && rm -f "$BT_OFF"
+}
+
 n=0 last=
 while sleep 2; do
-	screen_off || { n=0 last=; continue; }
+	screen_off || { bt_start; n=0 last=; continue; }
 	n=$((n + 2)); [ $n -ge "$WAIT" ] || continue
 	if r=$(busy); then
+		bt_start
 		[ "$r" = "$last" ] || echo "staying awake: $r"
 		last=$r n=0; continue
 	fi
+	bt_stop
 	screen_off || continue
 	e=$(events) b=$(bat) t=$(date +%s) s=$(cat /sys/power/suspend_stats/success)
 	systemctl start suspend.target || { echo "sleep was refused"; n=-60; continue; }
