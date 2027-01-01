@@ -31,7 +31,7 @@ restart() {
 	done
 	sleep 6
 	user journalctl --user -u lomiri-full-greeter --since "$since" --no-pager -o cat > /tmp/navbar.log
-	if grep -E "(Shell|Stage|NavigationBar|PageHeader)\.qml.*(not a type|unavailable|[Uu]nexpected|Expected|non-existent|Duplicate|ReferenceError|TypeError.*avigation)|navigationBar.*(Error|loop)" /tmp/navbar.log; then return 1; fi
+	if grep -E "(Shell|Stage|NavigationBar|PageHeader|IndicatorItem)\.qml.*(not a type|unavailable|[Uu]nexpected|Expected|non-existent|Duplicate|ReferenceError|TypeError.*avigation)|navigationBar.*(Error|loop)" /tmp/navbar.log; then return 1; fi
 	echo "Lomiri up after about $((i+3)) s"
 }
 if [ "$1" = keys ]; then keys; exit; fi
