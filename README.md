@@ -46,6 +46,11 @@ The tablet itself still goes to sleep when no sound plays. Back to normal: `gset
 `sound/volume_sliders_test.sh [volume_sliders.so]` tests it on the tablet with its own silent sound server. To switch it off, take
 `volume_sliders.so` out of `/etc/systemd/user/ayatana-indicator-sound.service.d/add-ons.conf` and log in again.
 
+On a Bluetooth speaker with its own volume, the slider sets that volume (0-100 %): `sound/module-speaker-volume.c`, a PulseAudio module.
+Without it two volumes add up, and nothing is heard below the top of the slider. The tablet's own level comes back when the speaker leaves.
+`build_speaker_volume.sh` builds it against PulseAudio 16.1's source; it goes to `/usr/lib/pulse-16.1+dfsg1/modules/` (built copy in `files`). `etc/pulse/a133.pa`
+loads it; another PulseAudio version leaves it out and has to be built for. `speaker_volume_test.sh` tests it on the tablet without a sound.
+
 ## USB: files, serial port, charging
 
 `usb-moded` (own program, speaks usb-moded's D-Bus language) switches the port; choose in Settings > USB. SSH works in every mode.

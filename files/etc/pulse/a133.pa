@@ -1,0 +1,7 @@
+# Ubuntu Touch's own script, then our module (sound/module-speaker-volume.c): the slider sets a Bluetooth speaker's own volume
+.include /etc/pulse/touch.pa
+.ifexists module-speaker-volume.so
+.nofail
+load-module module-speaker-volume
+.fail
+.endif
